@@ -1,0 +1,865 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#3157d5">
+
+    <title>Passdown Management System</title>
+
+    <link rel="stylesheet" href="/static/style.css?v=2.8.0">
+</head>
+
+<body>
+
+<!-- =====================================================
+     LOGIN
+===================================================== -->
+
+<div id="login" class="login-wrap">
+
+    <form id="loginForm" class="login-card">
+
+        <div class="brand">PD</div>
+
+        <h1>Passdown Management System</h1>
+
+        <p>PERSONAL · MCG Passdown</p>
+
+        <label>
+            Username
+            <input
+                name="username"
+                required
+                autocomplete="username"
+            >
+        </label>
+
+        <label>
+            Password
+            <input
+                name="password"
+                type="password"
+                required
+                autocomplete="current-password"
+            >
+        </label>
+
+        <button class="primary" type="submit">
+            Sign in
+        </button>
+
+        <div id="loginError" class="error"></div>
+
+    </form>
+
+</div>
+
+
+<!-- =====================================================
+     APPLICATION
+===================================================== -->
+
+<div id="app" hidden>
+
+    <!-- HEADER -->
+
+    <header>
+
+        <div class="header-brand">
+
+            <div class="brand small-brand" aria-label="Passdown logo">
+                PD
+            </div>
+
+            <div>
+                <b>Passdown Management System</b>
+                <small>Daily Operations Workspace</small>
+            </div>
+
+        </div>
+
+        <div class="header-actions">
+
+            <span id="who"></span>
+
+            <button id="themeBtn" class="ghost" type="button">
+                ☾ Theme
+            </button>
+
+            <button id="logoutBtn" class="ghost" type="button">
+                Logout
+            </button>
+
+        </div>
+
+    </header>
+
+
+    <main>
+
+        <!-- PAGE TITLE -->
+
+        <section class="topline">
+
+            <div>
+                <span class="eyebrow">OPERATIONS DASHBOARD</span>
+
+                <h1>Passdown Workspace</h1>
+
+                <p>
+                    A clear operational workspace for handovers, follow-ups and team accountability.
+                </p>
+            </div>
+
+            <div class="current-date-card">
+                <span>Today's date</span>
+                <strong id="currentDateDisplay">--</strong>
+                <small id="currentTimeDisplay">--</small>
+            </div>
+
+        </section>
+
+
+        <!-- DEPARTMENT TABS -->
+
+        <nav class="tabs">
+
+            <button
+                class="tab active"
+                data-dept="PERSONAL"
+                type="button"
+            >
+                PERSONAL
+            </button>
+
+            <button
+                class="tab"
+                data-dept="MCG"
+                type="button"
+            >
+                MCG
+            </button>
+
+        </nav>
+
+
+        <!-- DATE FILTER -->
+
+        <section class="filter-panel">
+
+            <div class="section-heading">
+
+                <div>
+                    <h2>Passdown Date</h2>
+                    <p>Select which day's records you want to view.</p>
+                </div>
+
+            </div>
+
+
+            <div class="quick-dates">
+
+                <button
+                    type="button"
+                    id="yesterdayBtn"
+                    class="date-shortcut"
+                >
+                    <span>Yesterday</span>
+                </button>
+
+                <button
+                    type="button"
+                    id="todayBtn"
+                    class="date-shortcut active"
+                >
+                    <span>Today</span>
+                </button>
+
+                <button
+                    type="button"
+                    id="tomorrowBtn"
+                    class="date-shortcut"
+                >
+                    <span>Tomorrow</span>
+                </button>
+
+                <button
+                    type="button"
+                    id="allDatesBtn"
+                    class="date-shortcut"
+                >
+                    <span>All Dates</span>
+                </button>
+
+            </div>
+
+
+            <div class="date-filter-grid">
+
+                <label>
+                    Select a date
+                    <input type="date" id="datePick">
+                </label>
+
+                <div class="date-filter-divider">
+                    OR
+                </div>
+
+                <label>
+                    From date
+                    <input type="date" id="fromDate">
+                </label>
+
+                <label>
+                    To date
+                    <input type="date" id="toDate">
+                </label>
+
+                <button
+                    type="button"
+                    id="rangeSearchBtn"
+                    class="primary"
+                >
+                    Apply Range
+                </button>
+
+                <button
+                    type="button"
+                    id="clearDateBtn"
+                    class="ghost"
+                >
+                    Clear
+                </button>
+
+            </div>
+
+            <div id="selectedDateLabel" class="selected-date-label">
+                Showing today's passdown
+            </div>
+
+        </section>
+
+
+        <!-- DASHBOARD STATISTICS -->
+
+        <section class="stats-section">
+
+            <div class="section-heading">
+                <div>
+                    <h2>Overview</h2>
+                    <p>Summary for the selected date or date range.</p>
+                </div>
+            </div>
+
+            <div class="stats" id="stats"></div>
+
+        </section>
+
+
+        <!-- SEARCH AND FILTERS -->
+
+        <section class="filter-panel">
+
+            <div class="section-heading">
+                <div>
+                    <h2>Search &amp; refine records</h2>
+                    <p>Search and filter your daily cases.</p>
+                </div>
+            </div>
+
+            <div class="toolbar smart-toolbar">
+
+                <input
+                    id="search"
+                    placeholder="Search account, group, remark or keyword..."
+                    aria-label="Search passdown records"
+                >
+
+                <select id="sectionFilter">
+                    <option value="">All sections</option>
+                </select>
+
+                <select id="statusFilter">
+                    <option value="">All statuses</option>
+                    <option value="Info">Info</option>
+                    <option value="Pending">Pending</option>
+                    <option value="In Progress">In Progress</option>
+                    <option value="Done">Done</option>
+                    <option value="Important Issue">Important Issue</option>
+                    <option value="Follow Up">Follow Up</option>
+                    <option value="Info Received">Info Received</option>
+                    <option value="Important">Important (Legacy)</option>
+                </select>
+
+                <button
+                    id="searchBtn"
+                    class="primary"
+                    type="button"
+                >
+                    Search
+                </button>
+
+                <button
+                    id="resetSearchBtn"
+                    class="ghost"
+                    type="button"
+                >
+                    Reset
+                </button>
+
+            </div>
+
+            <div class="advanced-filter-row">
+                <label class="inline-filter">
+                    <input type="checkbox" id="unresolvedOnly">
+                    <span>Unresolved only</span>
+                </label>
+
+                <label class="sort-filter">
+                    Sort records
+                    <select id="sortRecords">
+                        <option value="date_desc">Newest date first</option>
+                        <option value="date_asc">Oldest date first</option>
+                        <option value="account_asc">Account A–Z</option>
+                        <option value="account_desc">Account Z–A</option>
+                        <option value="status">Status priority</option>
+                    </select>
+                </label>
+
+                <span class="filter-hint">Smart search works with account names, groups, notes and shift updates.</span>
+            </div>
+
+            <div id="smartInsights" class="smart-insights" aria-live="polite"></div>
+
+        </section>
+
+
+        <!-- ACTION BUTTONS -->
+
+        <section class="actions-panel">
+
+            <div class="section-heading">
+                <div>
+                    <h2>Record actions</h2>
+                    <p>Create records and manage unresolved cases.</p>
+                </div>
+            </div>
+
+            <div class="actions">
+
+                <button
+                    id="addBtn"
+                    class="primary"
+                    type="button"
+                >
+                    + Add Record
+                </button>
+
+                <button
+                    id="carryBtn"
+                    class="ghost"
+                    type="button"
+                >
+                    Carry Forward Unresolved
+                </button>
+
+                <button
+                    id="exportBtn"
+                    class="ghost"
+                    type="button"
+                >
+                    Export Excel
+                </button>
+
+                <label class="file-button">
+                    Import Excel
+                    <input
+                        type="file"
+                        id="importFile"
+                        accept=".xlsx"
+                        hidden
+                    >
+                </label>
+
+                <button
+                    id="hideRecordsBtn"
+                    class="ghost"
+                    type="button"
+                >
+                    Hide Records
+                </button>
+
+                <button
+                    id="deleteTodayBtn"
+                    class="danger-button"
+                    type="button"
+                    hidden
+                >
+                    Delete Today's Passdown
+                </button>
+
+                <button
+                    id="recycleBtn"
+                    class="ghost"
+                    type="button"
+                    hidden
+                >
+                    Recycle Bin
+                </button>
+
+                <button
+                    id="usersBtn"
+                    class="ghost"
+                    type="button"
+                    hidden
+                >
+                    Manage Staff
+                </button>
+
+            </div>
+
+        </section>
+
+
+        <!-- NOTIFICATIONS -->
+
+        <div
+            id="notice"
+            class="notice"
+            role="status"
+            aria-live="polite"
+            hidden
+        ></div>
+
+
+        <!-- PASSDOWN RECORDS -->
+
+        <section class="records-section">
+
+            <div class="section-heading records-heading">
+
+                <div>
+                    <h2>Passdown Control Center</h2>
+                    <p>Work through priority queues, open only the details you need, and manage each category independently.</p>
+                </div>
+
+                <span id="recordCount" class="record-count">
+                    0 records
+                </span>
+
+            </div>
+
+            <div class="passdown-controlbar">
+                <div class="record-view-switch" role="group" aria-label="Record view">
+                    <button type="button" class="record-view-btn active" data-record-view="section">By Category</button>
+                    <button type="button" class="record-view-btn" data-record-view="status">By Status</button>
+                </div>
+                <div class="record-visibility-actions">
+                    <button type="button" id="collapseAllSections" class="quiet-action">− Collapse all</button>
+                    <button type="button" id="expandAllSections" class="quiet-action">+ Expand all</button>
+                </div>
+            </div>
+
+            <div class="queue-filters" role="group" aria-label="Record status views">
+                <button type="button" class="queue-filter active" data-queue="all"><span>All records</span><b id="queueAllCount">0</b></button>
+                <button type="button" class="queue-filter" data-queue="attention"><span>Needs attention</span><b id="queueAttentionCount">0</b></button>
+                <button type="button" class="queue-filter" data-queue="progress"><span>In progress</span><b id="queueProgressCount">0</b></button>
+                <button type="button" class="queue-filter" data-queue="done"><span>Completed</span><b id="queueDoneCount">0</b></button>
+            </div>
+
+            <nav id="sectionQuickNav" class="section-quick-nav" aria-label="Passdown sections"></nav>
+
+            <section id="records" class="records"></section>
+
+        </section>
+
+
+        <!-- =================================================
+             RECYCLE BIN
+        ================================================== -->
+
+        <section
+            id="recyclePanel"
+            class="panel"
+            hidden
+        >
+
+            <div class="panel-heading">
+
+                <div>
+                    <h2>Recycle Bin</h2>
+
+                    <p>
+                        Review deleted records, see who deleted them,
+                        restore them or permanently delete them.
+                    </p>
+                </div>
+
+                <div class="panel-heading-actions">
+
+                    <button
+                        id="emptyRecycleBtn"
+                        class="danger-button"
+                        type="button"
+                    >
+                        Empty Recycle Bin
+                    </button>
+
+                    <button
+                        id="closeRecycle"
+                        class="ghost"
+                        type="button"
+                    >
+                        Close
+                    </button>
+
+                </div>
+
+            </div>
+
+            <div id="recycleList"></div>
+
+        </section>
+
+
+        <!-- =================================================
+             ACTIVITY / AUDIT HISTORY
+        ================================================== -->
+
+        <section
+            id="auditPanel"
+            class="panel"
+            hidden
+        >
+
+            <div class="panel-heading">
+
+                <div>
+                    <h2>Record Activity History</h2>
+
+                    <p>
+                        Full audit timeline with the staff member, timestamp,
+                        action and available before / after field values.
+                    </p>
+                </div>
+
+                <button
+                    id="closeAudit"
+                    class="ghost"
+                    type="button"
+                >
+                    Close
+                </button>
+
+            </div>
+
+            <div id="auditList"></div>
+
+        </section>
+
+
+        <!-- =================================================
+             ADD / EDIT RECORD MODAL
+        ================================================== -->
+
+        <section
+            id="editor"
+            class="modal"
+            hidden
+        >
+
+            <form id="recordForm" class="modal-card">
+
+                <div class="modal-head">
+
+                    <div>
+                        <span class="eyebrow">PASSDOWN ENTRY</span>
+                        <h2 id="formTitle">Add Record</h2>
+                    </div>
+
+                    <button
+                        type="button"
+                        class="x"
+                        id="closeEditor"
+                        aria-label="Close"
+                    >
+                        ×
+                    </button>
+
+                </div>
+
+
+                <input type="hidden" id="recordId">
+
+
+                <div class="form-grid">
+
+                    <label>
+                        Passdown Date
+                        <input type="date" id="fDate">
+                    </label>
+
+
+                    <label>
+                        Section
+                        <select id="fSection" required></select>
+                    </label>
+
+
+                    <label>
+                        Account / Group
+                        <input
+                            id="fAccount"
+                            placeholder="e.g. PARROT-NG-001"
+                        >
+                    </label>
+
+
+                    <label>
+                        Status
+                        <select id="fStatus" required>
+                            <option value="Info">Info</option>
+                            <option value="Pending" selected>Pending</option>
+                            <option value="In Progress">In Progress</option>
+                            <option value="Done">Done</option>
+                            <option value="Important Issue">Important Issue</option>
+                            <option value="Follow Up">Follow Up</option>
+                            <option value="Info Received">Info Received</option>
+                            <option value="Important">Important (Legacy)</option>
+                        </select>
+                    </label>
+
+
+                    <label class="wide">
+                        Issue / Remark / Information
+                        <textarea
+                            id="fRemark"
+                            rows="4"
+                            placeholder="Enter the case details..."
+                        ></textarea>
+                    </label>
+
+                </div>
+
+
+                <!-- SHIFT UPDATES -->
+
+                <div class="shift-editor">
+
+                    <div class="section-heading">
+                        <div>
+                            <h3>Shift Updates</h3>
+                            <p>Add updates from each team shift.</p>
+                        </div>
+                    </div>
+
+
+                    <div class="shift-grid">
+
+                        <div class="shift-field morning-shift">
+
+                            <div class="shift-title">
+                                <span class="shift-icon">☀</span>
+
+                                <div>
+                                    <strong>Good Morning</strong>
+                                    <small>Morning shift update</small>
+                                </div>
+                            </div>
+
+                            <textarea
+                                id="fMorning"
+                                rows="3"
+                                placeholder="Enter morning update..."
+                            ></textarea>
+
+                            <small id="morningMeta" class="shift-meta"></small>
+
+                        </div>
+
+
+                        <div class="shift-field afternoon-shift">
+
+                            <div class="shift-title">
+                                <span class="shift-icon">◷</span>
+
+                                <div>
+                                    <strong>Good Afternoon</strong>
+                                    <small>Mid shift update</small>
+                                </div>
+                            </div>
+
+                            <textarea
+                                id="fMid"
+                                rows="3"
+                                placeholder="Enter afternoon update..."
+                            ></textarea>
+
+                            <small id="midMeta" class="shift-meta"></small>
+
+                        </div>
+
+
+                        <div class="shift-field night-shift">
+
+                            <div class="shift-title">
+                                <span class="shift-icon">☾</span>
+
+                                <div>
+                                    <strong>Good Night</strong>
+                                    <small>Night shift update</small>
+                                </div>
+                            </div>
+
+                            <textarea
+                                id="fNight"
+                                rows="3"
+                                placeholder="Enter night update..."
+                            ></textarea>
+
+                            <small id="nightMeta" class="shift-meta"></small>
+
+                        </div>
+
+                    </div>
+
+                </div>
+
+
+                <!-- MODAL BUTTONS -->
+
+                <div class="modal-actions">
+
+                    <button
+                        type="button"
+                        class="ghost"
+                        id="cancelEdit"
+                    >
+                        Cancel
+                    </button>
+
+                    <button
+                        type="submit"
+                        class="primary"
+                    >
+                        Save Record
+                    </button>
+
+                </div>
+
+            </form>
+
+        </section>
+
+
+        <!-- =================================================
+             STAFF MANAGEMENT
+        ================================================== -->
+
+        <section
+            id="usersPanel"
+            class="panel"
+            hidden
+        >
+
+            <div class="panel-heading">
+
+                <div>
+                    <h2>Staff &amp; access management</h2>
+
+                    <p>
+                        Manage staff identities, access levels, departments and account status from one workspace.
+                    </p>
+                </div>
+
+            </div>
+
+
+            <form id="userForm" class="user-form">
+
+                <input
+                    name="username"
+                    placeholder="Username"
+                    required
+                    minlength="3"
+                >
+
+                <input
+                    name="password"
+                    type="password"
+                    placeholder="Temporary password (10+ characters)"
+                    required
+                    minlength="10"
+                >
+
+                <select name="role">
+                    <option value="staff">Staff</option>
+                    <option value="admin">Admin</option>
+                </select>
+
+                <select name="department">
+                    <option value="BOTH">BOTH</option>
+                    <option value="PERSONAL">PERSONAL</option>
+                    <option value="MCG">MCG</option>
+                </select>
+
+                <button type="submit" class="primary">
+                    Create User
+                </button>
+
+            </form>
+
+
+            <div class="staff-list-heading">
+                <h3>Team directory</h3>
+                <p>
+                    Use Edit to change username, role or department.
+                    Use Reset Password to change a staff password.
+                </p>
+            </div>
+
+            <div id="userList"></div>
+
+            <section id="staffEditor" class="modal" hidden aria-label="Edit staff account">
+                <form id="staffEditForm" class="modal-card" style="max-width:560px">
+                    <div class="modal-head">
+                        <div><span class="eyebrow">TEAM DIRECTORY</span><h2>Edit staff account</h2></div>
+                        <button type="button" class="x" id="closeStaffEditor" aria-label="Close">×</button>
+                    </div>
+                    <input type="hidden" id="staffEditId">
+                    <label>Username<input id="staffEditUsername" minlength="3" required></label>
+                    <div class="form-grid">
+                        <label>Role<select id="staffEditRole"><option value="staff">Staff</option><option value="admin">Admin</option></select></label>
+                        <label>Department access<select id="staffEditDepartment"><option value="BOTH">BOTH</option><option value="PERSONAL">PERSONAL</option><option value="MCG">MCG</option></select></label>
+                    </div>
+                    <div class="modal-actions"><button type="button" class="ghost" id="cancelStaffEdit">Cancel</button><button type="submit" class="primary">Save changes</button></div>
+                </form>
+            </section>
+
+        </section>
+
+
+    </main>
+
+
+    <!-- FOOTER -->
+
+    <footer>
+
+        <p>Passdown Management System</p>
+
+        <small>
+            Historical records are preserved.
+            Completed cases are not carried forward.
+        </small>
+
+    </footer>
+
+</div>
+
+
+<script src="/static/app.js?v=2.8.0"></script>
+
+</body>
+</html>

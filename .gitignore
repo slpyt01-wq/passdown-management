@@ -1,0 +1,12 @@
+.env
+.app_secret
+venv/
+__pycache__/
+*.py[cod]
+*.log
+passdown.db
+*.db
+*.sqlite
+*.sqlite3
+.env.*
+!.env.example

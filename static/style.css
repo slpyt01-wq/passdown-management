@@ -1757,7 +1757,7 @@ body.dark .record-tag.status-tag.followup{background:#38284d;color:#c9a4ff}
 .records{display:block!important;}
 .section-records{padding:0!important;}
 .record-table-wrap{width:100%;overflow-x:auto;background:var(--card);}
-.record-table{width:100%;border-collapse:collapse;table-layout:auto;min-width:980px;font-size:12px;}
+.record-table{width:100%;border-collapse:collapse;table-layout:auto;min-width:1080px;font-size:12px;}
 .record-table th{padding:10px 11px;text-align:left;background:var(--bg);color:var(--muted);font-size:10px;font-weight:850;text-transform:uppercase;letter-spacing:.045em;border-bottom:1px solid var(--line);white-space:nowrap;}
 .record-table td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:middle;}
 .record-table tbody tr:last-child td{border-bottom:0;}
@@ -1785,3 +1785,66 @@ body.dark .record-tag.status-tag.followup{background:#38284d;color:#c9a4ff}
 .status-list-heading:hover{background:var(--bg);}
 .status-list-heading .status-dot{flex:0 0 9px;}
 @media(max-width:700px){.table-detail-content{padding:10px 12px;}.table-detail-content .shift-row{grid-template-columns:1fr;}.record-table{min-width:900px;}}
+
+/* Restored brand and role-specific identity */
+.header-logo { width: 46px; height: 46px; object-fit: contain; flex: 0 0 auto; }
+.role-logo { display:inline-flex; align-items:center; justify-content:center; min-width:66px; padding:7px 11px; border-radius:999px; font-size:10px; font-weight:900; letter-spacing:.12em; }
+.admin-role-logo { color:#fff; background:#8a5a24; border:1px solid #b98545; }
+.staff-role-logo { color:#fff; background:#34465c; border:1px solid #60758d; }
+.record-date-history { display:flex; flex-wrap:wrap; gap:8px 18px; margin:0 0 14px; padding:10px 12px; border:1px solid var(--line, #ddd); border-radius:10px; font-size:12px; }
+.record-date-history span { color:var(--muted, #667085); }
+.record-date-history b { color:var(--text, #222); }
+
+.login-brand-logo { display:block; object-fit:contain; padding:0; background:transparent; box-shadow:none; }
+
+
+/* v2.8.2: reliable brand mark, favicon and signed-in account identity */
+.header-logo {
+    display: block !important;
+    width: 48px !important;
+    height: 48px !important;
+    min-width: 48px;
+    object-fit: contain;
+    visibility: visible !important;
+    opacity: 1 !important;
+    border-radius: 12px;
+    background: #18263a;
+    padding: 2px;
+}
+.login-brand-logo {
+    width: 76px !important;
+    height: 76px !important;
+    min-width: 76px;
+    margin: 0 auto 12px;
+    object-fit: contain;
+    display: block !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+    border-radius: 18px;
+    background: #18263a;
+    padding: 3px;
+}
+.who-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 5px;
+    max-width: 100%;
+    padding: 6px 10px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--bg);
+    color: var(--text) !important;
+    font-size: 11px !important;
+    line-height: 1.35;
+    font-weight: 750 !important;
+}
+.who-item { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.who-label { color: var(--muted); font-size: 8px; font-weight: 850; letter-spacing: .08em; }
+.who-separator { color: var(--muted); }
+@media (max-width: 760px) {
+    header { align-items: flex-start; flex-wrap: wrap; }
+    .header-actions { width: 100%; justify-content: flex-end; flex-wrap: wrap; }
+    #who { order: 3; width: 100%; justify-content: flex-start; }
+}

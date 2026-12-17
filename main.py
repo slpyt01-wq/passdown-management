@@ -49,7 +49,7 @@ serializer = URLSafeSerializer(SECRET, salt="passdown-auth")
 
 app = FastAPI(
     title="Passdown Management System – Agent Edition",
-    version="2.8.0"
+    version="2.8.3"
 )
 
 app.mount(
@@ -275,6 +275,7 @@ def init_db():
             "night_at": "TEXT NOT NULL DEFAULT ''",
             "deleted_by": "INTEGER",
             "deleted_at": "TEXT NOT NULL DEFAULT ''",
+            "done_at": "TEXT NOT NULL DEFAULT ''",
             "wallet_type": "TEXT NOT NULL DEFAULT ''",
             "account_type": "TEXT NOT NULL DEFAULT 'NORMAL'"
         }
@@ -665,9 +666,9 @@ async def create_record(
             INSERT INTO records(
                 department, record_date, section, account, wallet_type, account_type, remark,
                 status, morning, mid, night,
-                created_by, updated_by, created_at, updated_at
+                created_by, updated_by, created_at, updated_at, done_at
             )
-            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             """,
             (
                 department,
@@ -684,7 +685,8 @@ async def create_record(
                 user["id"],
                 user["id"],
                 timestamp,
-                timestamp
+                timestamp,
+                timestamp if status == "Done" else ""
             )
         )
 
@@ -781,6 +783,12 @@ async def update_record(
                 updates[by_column] = user["username"]
                 updates[at_column] = now()
                 shift_changes.append(field)
+
+        if "status" in changed:
+            if updates["status"] == "Done" and row["status"] != "Done":
+                updates["done_at"] = now()
+            elif updates["status"] != "Done" and row["status"] == "Done":
+                updates["done_at"] = ""
 
         assignments = ", ".join(f"{key}=?" for key in updates)
 
@@ -1173,14 +1181,14 @@ async def carry_forward(
                         wallet_type, account_type, remark, status,
                         morning, mid, night,
                         created_by, updated_by, created_at, updated_at,
-                        source_record_id
+                        source_record_id, done_at
                     )
-                    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                     """,
                     (
                         department, target, row["section"], row["account"],
                         "", "NORMAL", row["remark"], row["status"], "", "", "",
-                        user["id"], user["id"], timestamp, timestamp, row["id"]
+                        row["created_by"], user["id"], row["created_at"], timestamp, row["id"], ""
                     )
                 )
             except sqlite3.IntegrityError:
@@ -1396,6 +1404,27 @@ async def update_user(
     return {"ok": True}
 
 
+@app.delete("/api/users/{user_id}")
+def permanently_delete_user(user_id: int, user=Depends(require_admin)):
+    if user_id == user["id"]:
+        raise HTTPException(400, "You cannot delete your own account.")
+    with db() as con:
+        target = con.execute("SELECT id, username, role FROM users WHERE id=?", (user_id,)).fetchone()
+        if not target:
+            raise HTTPException(404, "Staff account not found.")
+        if target["role"] == "admin":
+            admins = con.execute("SELECT COUNT(*) AS n FROM users WHERE role='admin' AND active=1").fetchone()["n"]
+            if admins <= 1:
+                raise HTTPException(400, "The last active administrator cannot be deleted.")
+        # Keep all passdown records and audit entries; detach their user references.
+        con.execute("UPDATE records SET created_by=NULL WHERE created_by=?", (user_id,))
+        con.execute("UPDATE records SET updated_by=NULL WHERE updated_by=?", (user_id,))
+        con.execute("UPDATE records SET deleted_by=NULL WHERE deleted_by=?", (user_id,))
+        con.execute("UPDATE audit SET user_id=NULL WHERE user_id=?", (user_id,))
+        con.execute("DELETE FROM users WHERE id=?", (user_id,))
+    return {"ok": True, "deleted": user_id, "username": target["username"]}
+
+
 # =========================================================
 # RESET STAFF PASSWORD
 # =========================================================
@@ -1489,6 +1518,8 @@ def export_excel(
         SELECT
             id,
             record_date,
+            created_at,
+            done_at,
             section,
             account,
             remark,
@@ -1528,6 +1559,8 @@ def export_excel(
     worksheet.append([
         "Record ID",
         "Date",
+        "Original Creation Date",
+        "Marked Done Date",
         "Section",
         "Account / Group",
         "Remark / Information",
@@ -1598,320 +1631,178 @@ def normalize_header(value):
 
 
 @app.post("/api/import")
-async def import_excel(
-    request: Request,
-    user=Depends(require_admin)
-):
+async def import_excel(request: Request, user=Depends(require_admin)):
     form = await request.form()
     upload = form.get("file")
-
     department = validate_department(form.get("department"))
-
     record_date = str(form.get("record_date") or today())
     validate_date(record_date)
 
     if not upload or not str(upload.filename or "").lower().endswith(".xlsx"):
         raise HTTPException(400, "Upload an .xlsx file")
 
-    content = await upload.read()
-
     try:
-        workbook = load_workbook(
-            io.BytesIO(content),
-            data_only=True
-        )
+        workbook = load_workbook(io.BytesIO(await upload.read()), data_only=True)
     except Exception:
         raise HTTPException(400, "Could not read Excel workbook")
 
     worksheet = workbook.active
-
-    header_values = [
-        normalize_header(cell)
-        for cell in next(
-            worksheet.iter_rows(min_row=1, max_row=1, values_only=True),
-            ()
-        )
-    ]
-
-    new_headers = {
-        "record id",
-        "date",
-        "section",
-        "account / group",
-        "remark / information",
-        "status",
-        "good morning update",
-        "good afternoon update",
-        "good night update"
-    }
-
+    header_values = [normalize_header(cell) for cell in next(
+        worksheet.iter_rows(min_row=1, max_row=1, values_only=True), ()
+    )]
     is_new_format = "record id" in header_values
-
-    if is_new_format:
-        header_map = {
-            header: index
-            for index, header in enumerate(header_values)
-            if header
-        }
-    else:
-        # Original seven-column format.
-        header_map = {
-            "section": 0,
-            "account / group": 1,
-            "remark / information": 2,
-            "status": 3,
-            "good morning update": 4,
-            "good afternoon update": 5,
-            "good night update": 6
-        }
-
-    allowed_sections = {
-        "PERSONAL": PERSONAL_SECTIONS,
-        "MCG": MCG_SECTIONS
-    }[department]
-
+    header_map = ({header: index for index, header in enumerate(header_values) if header}
+                  if is_new_format else {
+                      "section": 0, "account / group": 1, "remark / information": 2,
+                      "status": 3, "good morning update": 4,
+                      "good afternoon update": 5, "good night update": 6
+                  })
+    allowed_sections = {"PERSONAL": PERSONAL_SECTIONS, "MCG": MCG_SECTIONS}[department]
     aliases = {
-        "account / group": ("account", "account / group"),
-        "remark / information": ("remark", "remark / information"),
-        "good morning update": ("morning", "good morning update"),
-        "good afternoon update": ("mid", "good afternoon update"),
-        "good night update": ("night", "good night update")
+        "account / group": "account", "remark / information": "remark",
+        "good morning update": "morning", "good afternoon update": "mid",
+        "good night update": "night"
     }
-
-    inserted = 0
-    updated = 0
-    unchanged = 0
-    skipped = 0
-    errors = []
-    seen_record_ids = set()
-    seen_new_keys = set()
+    inserted = updated = unchanged = skipped = restored = 0
+    errors, seen_record_ids, seen_keys = [], set(), set()
 
     with db() as con:
-        for row_number, values in enumerate(
-            worksheet.iter_rows(min_row=2, values_only=True), start=2
-        ):
+        for row_number, values in enumerate(worksheet.iter_rows(min_row=2, values_only=True), start=2):
             values = list(values or ())
-
-            def skip_row(reason):
+            def cell(header):
+                idx = header_map.get(header)
+                return values[idx] if idx is not None and idx < len(values) else None
+            def skip(reason):
                 nonlocal skipped
                 skipped += 1
                 errors.append({"row": row_number, "reason": reason})
 
-            def cell(header):
-                index = header_map.get(header)
-
-                if index is None or index >= len(values):
-                    return None
-
-                return values[index]
-
-            raw_section = cell("section")
-            section = str(raw_section or "").strip()
-
+            section = str(cell("section") or "").strip()
             if section not in allowed_sections:
-                skip_row(f"Unknown or missing section: {section or '(blank)'}")
+                skip(f"Unknown or missing section: {section or '(blank)'}")
                 continue
 
-            record_id_value = cell("record id") if is_new_format else None
-
-            record_id = None
-            if record_id_value not in (None, ""):
-                try:
-                    record_id = int(record_id_value)
-                except (TypeError, ValueError):
-                    skip_row("Record ID must be a whole number")
-                    continue
-                if record_id in seen_record_ids:
-                    skip_row(f"Duplicate Record ID {record_id} in this workbook")
-                    continue
-                seen_record_ids.add(record_id)
-
-            row_date_value = cell("date") if is_new_format else None
-
-            if row_date_value not in (None, ""):
-                if isinstance(row_date_value, datetime):
-                    row_date = row_date_value.date().isoformat()
-                elif isinstance(row_date_value, date):
-                    row_date = row_date_value.isoformat()
-                else:
-                    row_date = str(row_date_value).strip()
-            else:
-                row_date = record_date
-
+            rid = cell("record id") if is_new_format else None
             try:
-                validate_date(row_date)
+                rid = int(rid) if rid not in (None, "") else None
+                if rid is not None and rid <= 0: raise ValueError()
+            except (TypeError, ValueError):
+                skip("Record ID must be a positive whole number")
+                continue
+            if rid is not None and rid in seen_record_ids:
+                skip(f"Duplicate Record ID {rid} in this workbook")
+                continue
+            if rid is not None: seen_record_ids.add(rid)
+
+            raw_date = cell("date") if is_new_format else None
+            if isinstance(raw_date, (datetime, date)):
+                row_date = raw_date.date().isoformat() if isinstance(raw_date, datetime) else raw_date.isoformat()
+            else:
+                row_date = str(raw_date).strip() if raw_date not in (None, "") else record_date
+            try: validate_date(row_date)
             except HTTPException:
-                skip_row(f"Invalid date: {row_date}")
+                skip(f"Invalid date: {row_date}")
                 continue
 
-            values_to_update = {
-                "section": section,
-                "record_date": row_date
-            }
-
-            for header, (field, _) in aliases.items():
-                value = cell(header)
-
-                # Blank cells are ignored on purpose.
-                if value is not None and str(value).strip() != "":
-                    values_to_update[field] = str(value).strip()
-
-            status_value = cell("status")
-            if status_value is not None and str(status_value).strip():
-                status_value = str(status_value).strip()
-
-                if status_value not in VALID_STATUSES:
-                    skip_row(f"Invalid status: {status_value}")
+            vals = {"record_date": row_date, "section": section}
+            for header, field in aliases.items():
+                raw = cell(header)
+                if raw is not None and str(raw).strip() != "":
+                    vals[field] = str(raw).strip()
+            raw_status = cell("status")
+            if raw_status not in (None, ""):
+                status = str(raw_status).strip()
+                if status not in VALID_STATUSES:
+                    skip(f"Invalid status: {status}")
                     continue
+                vals["status"] = status
 
-                values_to_update["status"] = status_value
+            def timestamp_value(header):
+                raw = cell(header)
+                if raw in (None, ""): return None
+                if isinstance(raw, datetime): return raw.isoformat(timespec="seconds")
+                if isinstance(raw, date): return datetime.combine(raw, datetime.min.time()).isoformat(timespec="seconds")
+                return str(raw).strip()
 
-            if record_id is not None:
+            imported_created = timestamp_value("original creation date")
+            imported_done = timestamp_value("marked done date")
+            account, remark = vals.get("account", ""), vals.get("remark", "")
+            if not (account or remark):
+                skip("Record requires an account or remark")
+                continue
+
+            key = (row_date, section, account, remark)
+            if key in seen_keys:
+                skip("Duplicate record in this workbook")
+                continue
+            seen_keys.add(key)
+
+            existing = None
+            if rid is not None:
+                existing = con.execute("SELECT * FROM records WHERE id=? AND department=?", (rid, department)).fetchone()
+            if existing is None:
                 existing = con.execute(
-                    """
-                    SELECT *
-                    FROM records
-                    WHERE id=?
-                      AND department=?
-                      AND deleted=0
-                    """,
-                    (record_id, department)
+                    """SELECT * FROM records WHERE department=? AND record_date=? AND section=?
+                       AND account=? AND remark=? ORDER BY deleted ASC, id ASC LIMIT 1""",
+                    (department, row_date, section, account, remark)
                 ).fetchone()
 
-                if not existing:
-                    skip_row(f"Record ID {record_id} was not found in {department} or is deleted")
-                    continue
-
-                changed = record_changes(existing, values_to_update)
-
-                if not changed:
+            timestamp = now()
+            if existing:
+                was_deleted = bool(existing["deleted"])
+                if was_deleted:
+                    con.execute(
+                        "UPDATE records SET deleted=0, deleted_by=NULL, deleted_at='', updated_by=?, updated_at=? WHERE id=?",
+                        (user["id"], timestamp, existing["id"])
+                    )
+                changes = dict(vals)
+                if imported_created: changes["created_at"] = imported_created
+                if imported_done is not None: changes["done_at"] = imported_done
+                elif changes.get("status", existing["status"]) == "Done":
+                    changes["done_at"] = existing["done_at"] or timestamp
+                elif changes.get("status", existing["status"]) != "Done":
+                    changes["done_at"] = ""
+                changed_fields = record_changes(existing, changes)
+                if was_deleted and not changed_fields:
+                    restored += 1
                     unchanged += 1
                     continue
-
-                assignments = ", ".join(f"{field}=?" for field in changed)
-                update_values = [values_to_update[field] for field in changed]
-
-                shift_fields = []
-
-                for field, (by_column, at_column) in SHIFTS.items():
-                    if field in changed:
-                        shift_fields.extend([by_column, at_column])
-                        update_values.extend([user["username"], now()])
-
-                all_assignments = [
-                    f"{field}=?" for field in changed
-                ] + [
-                    f"{field}=?" for field in shift_fields
-                ]
-
+                if not changed_fields:
+                    unchanged += 1
+                    continue
+                assignments = ", ".join(f"{field}=?" for field in changed_fields)
                 con.execute(
-                    f"""
-                    UPDATE records
-                    SET {", ".join(all_assignments)},
-                        updated_by=?,
-                        updated_at=?
-                    WHERE id=?
-                    """,
-                    update_values + [user["id"], now(), record_id]
+                    f"UPDATE records SET {assignments}, updated_by=?, updated_at=? WHERE id=?",
+                    [changes[field] for field in changed_fields] + [user["id"], timestamp, existing["id"]]
                 )
-
-                audit(
-                    con,
-                    record_id,
-                    "EXCEL_UPDATE",
-                    "Excel updated fields: " + ", ".join(changed),
-                    user["id"]
-                )
-
+                audit(con, existing["id"], "EXCEL_UPDATE", "Excel restored/updated fields: " + ", ".join(changed_fields), user["id"])
                 updated += 1
-
+                if was_deleted: restored += 1
             else:
-                account = values_to_update.get("account", "")
-                remark = values_to_update.get("remark", "")
-
-                if not (account or remark):
-                    skip_row("New record requires an account or remark")
-                    continue
-
-                new_key = (
-                    row_date, section, account, remark
-                )
-                if new_key in seen_new_keys:
-                    skip_row("Duplicate new record in this workbook")
-                    continue
-                seen_new_keys.add(new_key)
-
-                duplicate_in_db = con.execute(
-                    """
-                    SELECT id FROM records
-                    WHERE department=? AND record_date=? AND section=?
-                      AND account=? AND remark=? AND deleted=0
-                    LIMIT 1
-                    """,
-                    (
-                        department, row_date, section, account, remark
-                    )
-                ).fetchone()
-                if duplicate_in_db:
-                    skip_row(f"Matches existing record #{duplicate_in_db['id']}; use its Record ID to update")
-                    continue
-
-                status = values_to_update.get("status", "Pending")
-                timestamp = now()
-
-                cur = con.execute(
-                    """
-                    INSERT INTO records(
-                        department, record_date, section,
-                        account, wallet_type, account_type, remark, status,
-                        morning, mid, night,
-                        created_by, updated_by,
-                        created_at, updated_at
-                    )
-                    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-                    """,
-                    (
-                        department,
-                        row_date,
-                        section,
-                        account,
-                        "",
-                        "NORMAL",
-                        remark,
-                        status,
-                        values_to_update.get("morning", ""),
-                        values_to_update.get("mid", ""),
-                        values_to_update.get("night", ""),
-                        user["id"],
-                        user["id"],
-                        timestamp,
-                        timestamp
-                    )
-                )
-
-                audit(
-                    con,
-                    cur.lastrowid,
-                    "IMPORT",
-                    f"New record imported from Excel: {section}",
-                    user["id"]
-                )
-
+                status = vals.get("status", "Pending")
+                creation_time = imported_created or timestamp
+                done_time = imported_done if imported_done is not None else (timestamp if status == "Done" else "")
+                # Preserve exported ID when available and not occupied by another record.
+                occupied = con.execute("SELECT id FROM records WHERE id=?", (rid,)).fetchone() if rid is not None else None
+                insert_id = rid if rid is not None and not occupied else None
+                columns = "department, record_date, section, account, wallet_type, account_type, remark, status, morning, mid, night, created_by, updated_by, created_at, updated_at, done_at"
+                params = [department, row_date, section, account, "", "NORMAL", remark, status,
+                          vals.get("morning", ""), vals.get("mid", ""), vals.get("night", ""),
+                          user["id"], user["id"], creation_time, timestamp, done_time]
+                if insert_id is not None:
+                    columns = "id, " + columns
+                    params.insert(0, insert_id)
+                placeholders = ",".join("?" for _ in params)
+                cur = con.execute(f"INSERT INTO records({columns}) VALUES({placeholders})", params)
+                new_id = cur.lastrowid
+                audit(con, new_id, "IMPORT", f"Imported Excel record: {section}", user["id"])
                 inserted += 1
 
     return {
-        "ok": True,
-        "inserted": inserted,
-        "updated": updated,
-        "unchanged": unchanged,
-        "skipped": skipped,
-        "errors": errors,
-        "imported": inserted + updated,
-        "note": (
-            "Existing records were matched by Record ID. "
-            "Only non-empty changed cells were updated. "
-            "Blank cells were ignored. See errors for skipped row numbers and reasons."
-        )
+        "ok": True, "inserted": inserted, "updated": updated,
+        "unchanged": unchanged, "restored": restored, "skipped": skipped,
+        "errors": errors, "imported": inserted + updated,
+        "note": "Matching Record IDs and existing records are updated or restored. Missing records are recreated; see row errors for invalid rows."
     }
 
 

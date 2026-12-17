@@ -203,6 +203,19 @@ function esc(value) {
     );
 }
 
+function renderAccountIdentity(user) {
+    const who = $("who");
+    if (!who || !user) return;
+    const role = String(user.role || "staff").toUpperCase();
+    const department = String(user.department || "BOTH").toUpperCase();
+    who.innerHTML = `
+        <span class="who-item who-user"><span class="who-label">USER</span>${esc(user.username)}</span>
+        <span class="who-separator" aria-hidden="true">·</span>
+        <span class="who-item who-role"><span class="who-label">ROLE</span>${esc(role)}</span>
+        <span class="who-separator" aria-hidden="true">·</span>
+        <span class="who-item who-department"><span class="who-label">ACCESS</span>${esc(department)}</span>`;
+}
+
 
 // ======================================================
 // STATUS HELPERS
@@ -262,12 +275,15 @@ async function boot() {
         if ($("login")) $("login").hidden = true;
         if ($("app")) $("app").hidden = false;
 
-        if ($("who")) {
-            $("who").textContent =
-                `${me.username} · ${me.role} · ${me.department}`;
-        }
+        renderAccountIdentity(me);
 
         const isAdmin = me.role === "admin";
+        if ($("roleLogo")) {
+            $("roleLogo").textContent = isAdmin ? "ADMIN" : "STAFF";
+            $("roleLogo").classList.toggle("admin-role-logo", isAdmin);
+            $("roleLogo").classList.toggle("staff-role-logo", !isAdmin);
+            $("roleLogo").setAttribute("aria-label", isAdmin ? "Admin account" : "Staff account");
+        }
 
         if ($("usersBtn")) {
             $("usersBtn").hidden = !isAdmin;
@@ -602,9 +618,26 @@ function shiftMeta(by, at) {
 
 function recordTable(list) {
     return `<div class="record-table-wrap"><table class="record-table">
-        <thead><tr><th>Account / Group</th><th>Date</th><th>Status</th><th>Remark</th><th>Actions</th></tr></thead>
+        <thead><tr><th>Account / Group</th><th>Passdown Date</th><th>Created Date</th><th>Status</th><th>Remark</th><th>Actions</th></tr></thead>
         <tbody>${list.map(recordRow).join("")}</tbody>
     </table></div>`;
+}
+
+function formatDateTime(value) {
+    if (!value) return "";
+    const parsed = new Date(value);
+    if (Number.isNaN(parsed.getTime())) return String(value);
+    return parsed.toLocaleString();
+}
+
+function formatDateOnly(value) {
+    if (!value) return "—";
+    const text = String(value);
+    const isoDate = text.match(/^\d{4}-\d{2}-\d{2}/);
+    if (isoDate) return isoDate[0];
+    const parsed = new Date(value);
+    if (Number.isNaN(parsed.getTime())) return text;
+    return parsed.toLocaleDateString();
 }
 
 function recordRow(r) {
@@ -621,6 +654,11 @@ function recordRow(r) {
     ].filter(Boolean).join("");
     const details = `
         <div class="table-detail-content">
+            <div class="record-date-history">
+                <span><b>Created date:</b> ${esc(formatDateOnly(r.created_at))}</span>
+                <span><b>Carry-forward date:</b> ${esc(r.record_date || "—")}</span>
+                ${r.done_at ? `<span><b>Marked Done:</b> ${esc(formatDateTime(r.done_at))}</span>` : ""}
+            </div>
             <div class="record-remark"><span class="detail-label">REMARK / INFORMATION</span><p>${r.remark ? esc(r.remark) : "No remark added."}</p></div>
             ${shiftItems ? `<div class="shift-row compact-shift-output">${shiftItems}</div>` : `<div class="no-shift-update">No shift updates yet.</div>`}
             <div class="record-footer-actions">${historyButton}<button type="button" class="danger-outline" onclick="removeRecord(${id})">Delete record</button></div>
@@ -628,11 +666,12 @@ function recordRow(r) {
     return `<tr class="record-table-row ${isExpanded ? "is-open" : ""}" data-record-id="${id}">
         <td class="table-account"><button type="button" class="table-expand" onclick="toggleRecordDetails(${id})" aria-expanded="${isExpanded}" title="${isExpanded ? "Hide" : "Show"} details">${isExpanded ? "−" : "+"}</button><strong>${esc(r.account || "(No account/group)")}</strong><small>${esc(r.section || "")}</small></td>
         <td class="table-date">${esc(r.record_date || "—")}</td>
+        <td class="table-date">${esc(formatDateOnly(r.created_at))}</td>
         <td>${statusTag}</td>
         <td class="table-remark-preview">${esc((r.remark || "").replace(/\s+/g, " ").slice(0, 65)) || `<span class="table-muted">No remark</span>`}</td>
         <td><div class="table-actions"><button type="button" class="table-details-btn" onclick="toggleRecordDetails(${id})">${isExpanded ? "Hide" : "Details"}</button>${r.status === "Done" ? `<button type="button" class="quick-reopen" onclick="quickSetRecordStatus(${id}, 'Pending')">Reopen</button>` : `<button type="button" class="quick-complete" onclick="quickSetRecordStatus(${id}, 'Done')">✓ Done</button>`}<button type="button" onclick="editRecord(${id})">Edit</button></div></td>
     </tr>
-    <tr class="record-details-row" ${isExpanded ? "" : "hidden"}><td colspan="5">${details}</td></tr>`;
+    <tr class="record-details-row" ${isExpanded ? "" : "hidden"}><td colspan="6">${details}</td></tr>`;
 }
 
 window.toggleRecordDetails = id => {
@@ -1255,8 +1294,10 @@ if ($("importFile")) {
                 `Excel import completed. ` +
                 `New: ${result.inserted ?? result.imported ?? 0}. ` +
                 `Updated: ${result.updated ?? 0}. ` +
+                `Restored: ${result.restored ?? 0}. ` +
                 `Unchanged: ${result.unchanged ?? 0}. ` +
-                `Skipped: ${result.skipped ?? 0}.`
+                `Skipped: ${result.skipped ?? 0}.` +
+                (result.errors?.length ? ` First issue: Row ${result.errors[0].row} — ${result.errors[0].reason}` : "")
             );
 
             await load();
@@ -1705,6 +1746,13 @@ async function loadUsers() {
                         >
                             ${user.active ? "Disable" : "Activate"}
                         </button>
+                        <button
+                            type="button"
+                            class="danger-outline"
+                            onclick="permanentlyDeleteUser(${Number(user.id)})"
+                        >
+                            Delete Permanently
+                        </button>
 
                     </div>
 
@@ -1765,7 +1813,7 @@ if ($("staffEditForm")) {
             await api(`/api/users/${id}`, { method: "PATCH", body: JSON.stringify({ username, role, department }) });
             if (Number(id) === Number(me.id)) {
                 me = await api("/api/me");
-                if ($("who")) $("who").textContent = `${me.username} · ${me.role} · ${me.department}`;
+                renderAccountIdentity(me);
             }
             closeStaffEditor();
             notice("Staff account updated successfully.");
@@ -1773,6 +1821,21 @@ if ($("staffEditForm")) {
         } catch (error) { notice(error.message); }
     };
 }
+
+window.permanentlyDeleteUser = async id => {
+    if (me?.role !== "admin") return;
+    const target = (await api("/api/users")).find(item => Number(item.id) === Number(id));
+    if (!target) return notice("Staff account not found.");
+    if (!confirm(`Permanently delete staff account "${target.username}"?\n\nThis removes the login account only. Existing passdown records and audit history will be preserved.`)) return;
+    try {
+        await api(`/api/users/${Number(id)}`, { method: "DELETE" });
+        notice(`Staff account "${target.username}" permanently deleted. Existing passdown data was preserved.`);
+        await loadUsers();
+    } catch (error) {
+        notice(error.message);
+    }
+};
+
 
 // ======================================================
 // RESET STAFF PASSWORD

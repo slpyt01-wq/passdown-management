@@ -1,8 +1,8 @@
-# Passdown Management System – PERSONAL & MCG Edition 2.8.0
+# Passdown Management System – PERSONAL & MCG Edition 2.8.2
 
 A local FastAPI + SQLite passdown workspace for PERSONAL, MCG and AGENT departments.
 
-## What changed in 2.8.0
+## What changed in 2.8.2
 
 - Replaced the large passdown record cards with a compact table: one record per line.
 - Each row shows account/group, date, wallet, NORMAL/VIP type, status, remark preview and quick actions.
@@ -23,7 +23,10 @@ A local FastAPI + SQLite passdown workspace for PERSONAL, MCG and AGENT departme
 - Rebuilt the workspace presentation for clearer daily operations: stronger page hierarchy, compact department navigation, grouped date/search/action areas, clearer record cards, improved mobile layouts and redesigned staff directory styling.
 - Preserved the existing front-end API hooks and record workflows while rebuilding the visual system.
 - Consistent light/dark theme tokens, responsive controls and clearer focus states.
-- Application version updated to 2.8.0.
+- Application version updated to 2.8.2.
+- Added a visible Created Date column while keeping Passdown Date separate.
+- Carry-forward copies retain the original creation timestamp and creator, while recording the current user as updater.
+- Updated static asset versions to force browsers to load the corrected JavaScript and CSS.
 - The distributable no longer contains a virtual environment or a live `.env` file. The signing secret is generated locally on first startup and stored in `.app_secret`.
 
 ## Included files
@@ -109,3 +112,16 @@ Do not store wallet passwords, banking credentials, authentication codes or othe
 - AGENT Passdown is disabled; PERSONAL and MCG remain available.
 - Wallet Type and Account Type are removed from PERSONAL/MCG entry, display, search, filtering, carry-forward matching, and Excel import/export.
 - Legacy database columns are retained internally for compatibility; historical data is not deleted.
+
+
+## Version 2.8.3 update
+
+- Restored a branded SVG logo on the login page and application header.
+- Header identifies the signed-in role with an ADMIN or STAFF mark.
+- Excel exports now include the original creation timestamp and marked-Done timestamp.
+- Excel imports update matching records, restore matching soft-deleted records, and recreate missing exported records instead of silently ignoring them. Invalid rows are reported with row numbers.
+- Staff management includes permanent account deletion. Deleting a staff login preserves passdown records and audit history by clearing only the deleted user's references.
+- Passdown records track `done_at`; existing databases receive this column through a non-destructive additive migration.
+- Carry-forward records retain the original `created_at` while using the selected target date as `record_date`.
+
+The existing `passdown.db` and transfer snapshot files are retained in this package. Back up your live database before replacing application files, as a standard precaution.

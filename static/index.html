@@ -7,7 +7,9 @@
 
     <title>Passdown Management System</title>
 
-    <link rel="stylesheet" href="/static/style.css?v=2.8.0">
+    <link rel="icon" type="image/svg+xml" href="/static/passdown-logo.svg?v=2.8.2">
+    <link rel="apple-touch-icon" href="/static/passdown-logo.svg?v=2.8.2">
+    <link rel="stylesheet" href="/static/style.css?v=2.8.2">
 </head>
 
 <body>
@@ -20,7 +22,7 @@
 
     <form id="loginForm" class="login-card">
 
-        <div class="brand">PD</div>
+        <img class="brand login-brand-logo" src="/static/passdown-logo.svg?v=2.8.2" alt="Passdown Management logo">
 
         <h1>Passdown Management System</h1>
 
@@ -68,9 +70,8 @@
 
         <div class="header-brand">
 
-            <div class="brand small-brand" aria-label="Passdown logo">
-                PD
-            </div>
+            <img class="brand-logo header-logo" src="/static/passdown-logo.svg?v=2.8.2" alt="Passdown Management logo">
+            <span id="roleLogo" class="role-logo staff-role-logo">STAFF</span>
 
             <div>
                 <b>Passdown Management System</b>
@@ -81,7 +82,7 @@
 
         <div class="header-actions">
 
-            <span id="who"></span>
+            <span id="who" class="who-badge" aria-label="Signed-in account"></span>
 
             <button id="themeBtn" class="ghost" type="button">
                 ☾ Theme
@@ -859,7 +860,7 @@
 </div>
 
 
-<script src="/static/app.js?v=2.8.0"></script>
+<script src="/static/app.js?v=2.8.2"></script>
 
 </body>
 </html>
